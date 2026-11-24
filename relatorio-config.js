@@ -39,7 +39,8 @@ window.RELATORIO_CONFIG = {
     tituloSubsecao: 13,   // "Oficinas (3)" / "Encontros (3)"
     tabela: 10,
     resumoNumero: 12,
-    rodape: 9
+    rodape: 9,
+    geradoEm: 11          // "Gerado em ..." na capa
   },
 
   fontesArquivo: {
@@ -106,8 +107,17 @@ window.RELATORIO_CONFIG = {
     },
 
     semRegistros: 'Nenhum registro no período para esta categoria.',
+    geradoEm: 'Gerado em',        // prefixo da data/hora (capa e rodapé)
+    geradoEmConector: 'às',       // "24/11/2026 às 19:05"
     rodapeSeparador: '  |  ',
     rodapePrefixoPagina: 'Página'
+  },
+
+  // Data e hora de geração do documento
+  formato: {
+    fusoHorario: 'America/Recife',   // fuso usado na data/hora (Pernambuco = UTC-3)
+    geradoEmNaCapa: true,            // mostra à direita do subtítulo, na página 1
+    geradoEmNoRodape: true           // mostra no rodapé de todas as páginas
   },
 
   // Medidas em milímetros (A4 paisagem = 297 × 210)
@@ -121,5 +131,80 @@ window.RELATORIO_CONFIG = {
     larguraCard: 65.4,
     larguraResumo: [91.7, 26.5],                 // Categoria | Total
     umaSecaoPorPagina: true
+  },
+
+  // Configurações exclusivas do Relatório Geral (Painel Pernambuco)
+  geral: {
+    titulo: 'APOIO TÉCNICO · PERNAMBUCO',
+    subtitulo: 'Relatório Geral de Atendimentos aos Municípios',
+    rodapePrefixo: 'Pernambuco · Apoio Técnico',
+    coresGraficos: {
+      fundoPapel: '#ffffff',
+      textoEscuro: '#1e293b',
+      valorNegrito: '#1b2a4a',
+      gradeSuave: 'rgba(27, 42, 74, 0.13)',
+      bordaFatia: '#ffffff',
+      // Paleta escura de alto contraste para fundo branco do papel
+      series: [
+        '#1b2a4a', // Azul-marinho institucional
+        '#0d9488', // Verde-água escuro
+        '#6f42c1', // Roxo profundo
+        '#d6336c', // Magenta escuro
+        '#d97706', // Âmbar queimado
+        '#1d4ed8', // Azul royal escuro
+        '#047857', // Verde esmeralda escuro
+        '#475569'  // Ardósia escuro
+      ],
+      categorias: {
+        individual: '#1f9d6b',
+        roda: '#d6336c',
+        evento: '#6f42c1',
+        outros: '#475569'
+      }
+    },
+    secoes: {
+      indicadores: {
+        titulo: 'INDICADORES DO PERÍODO',
+        subtitulo: 'Visão consolidada da cobertura territorial e distribuição por categoria',
+        cor: '#1b2a4a',
+        corClara: '#eef4ff'
+      },
+      mensal: {
+        titulo: 'EVOLUÇÃO MENSAL DOS APOIOS',
+        subtitulo: 'Série histórica mensal empilhada por categoria de atendimento',
+        cor: '#0d9488',
+        corClara: '#e6f5f3'
+      },
+      modalidade: {
+        titulo: 'ATENDIMENTO POR MODALIDADE',
+        subtitulo: 'Proporção entre atendimentos presenciais e remotos no recorte selecionado',
+        cor: '#1f9d6b',
+        corClara: '#e6f5ee'
+      },
+      tipo: {
+        titulo: 'ATENDIMENTO POR TIPO',
+        subtitulo: 'Classificação dos atendimentos quanto à abordagem técnica',
+        cor: '#6f42c1',
+        corClara: '#eee8fa'
+      },
+      gerencia: {
+        titulo: 'ATENDIMENTOS POR GERÊNCIA',
+        subtitulo: 'Distribuição dos apoios técnicos executados por área responsável',
+        cor: '#1b2a4a',
+        corClara: '#eef4ff'
+      },
+      porte: {
+        titulo: 'ATENDIMENTOS POR PORTE',
+        subtitulo: 'Volume de atendimentos segundo o porte populacional dos municípios',
+        cor: '#0d9488',
+        corClara: '#e6f5f3'
+      },
+      rd: {
+        titulo: 'ATENDIMENTOS POR REGIÃO DE DESENVOLVIMENTO',
+        subtitulo: 'Distribuição territorial entre as 12 Regiões de Desenvolvimento de Pernambuco',
+        cor: '#d6336c',
+        corClara: '#fce8ef'
+      }
+    }
   }
 };

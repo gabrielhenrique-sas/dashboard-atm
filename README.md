@@ -1,6 +1,6 @@
 # Contexto do projeto — Apoio Técnico (Pernambuco)
 
-> **Para quem for usar este arquivo (pessoa ou assistente de IA):** ele reúne tudo o que se sabe sobre o projeto até 13/11/2026: a base de dados, o que já foi construído (painel de visualização e relatório em PDF) e o ponto de partida para o próximo sistema (marcação de atividades e monitoramento de pendências). Cada afirmação está marcada como **[Fato]** (veio de documento/arquivo/teste), **[Inferência]** (deduzido, precisa confirmação) ou **[Proposta]** (sugestão de desenho, ainda não decidida). Leia a seção 11 (perguntas em aberto) antes de implementar qualquer coisa.
+> **Para quem for usar este arquivo (pessoa ou assistente de IA):** ele reúne tudo o que se sabe sobre o projeto até 24/11/2026: a base de dados, o que já foi construído (painel de visualização e relatório em PDF) e o ponto de partida para o próximo sistema (marcação de atividades e monitoramento de pendências). Cada afirmação está marcada como **[Fato]** (veio de documento/arquivo/teste), **[Inferência]** (deduzido, precisa confirmação) ou **[Proposta]** (sugestão de desenho, ainda não decidida). Leia a seção 11 (perguntas em aberto) antes de implementar qualquer coisa.
 
 ---
 
@@ -140,7 +140,7 @@ Dependências por CDN: Leaflet 1.9.4 (unpkg), Chart.js 4.4.1 (jsDelivr), Google 
 ### 5.1 Painel geral (`index.html`)
 - **Filtros** (barra superior): período (chips por ano + "Todo o período" + datas livres), categorias (3 + "Outras" se existirem), gerência, modalidade, porte, "Limpar filtros".
 - **Indicadores**: total de apoios; municípios atendidos (x de 185 e % de cobertura); média por município; municípios sem atendimento (com atalho à tabela); 3 cartões de categoria com subtotais (modalidade ou Encontros × Oficinas); última atividade.
-- **Mapa**: visão Municípios/RDs; cor por RD ou **por volume** (escala sequencial); busca; tooltips; modal de detalhe com link para a página do município (carrega o período); legenda abaixo do mapa; botão "Ver o estado todo". Fernando de Noronha é excluído do enquadramento inicial (continua clicável/pesquisável). Rótulos numéricos somem em telas pequenas com zoom baixo.
+- **Mapa**: visão Municípios/RDs; cor por RD ou **por volume** (escala sequencial); busca; tooltips; modal de detalhe com link para a página do município (carrega o período); legenda abaixo do mapa; botão "Ver o estado todo". Fernando de Noronha é excluído do enquadramento inicial e aparece em um recorte (mini-mapa) no canto do mapa. **Números sobre os municípios**: selo escuro com texto branco (legível sobre qualquer cor); posicionados no ponto interno mais afastado das bordas de cada município (`labelPoint`); a fonte cresce com o zoom (11 a 17 px, variável CSS `--lbl-fs`); `declutterLabels()` mostra primeiro os maiores valores e esconde os que colidiriam, então ao aproximar o zoom mais números aparecem (na visão geral do estado só parte dos 185 fica visível, por desenho).
 - **Ranking lateral**: top 30 municípios ou 12 RDs; clique foca no mapa.
 - **Gráficos**: evolução mensal empilhada por categoria; modalidade; tipo; gerência; porte; RD; devolutiva; avaliação; situação (**só se a tabela tiver coluna `situacao`/`status`**).
 - **Tabela** com os 185 municípios (ordenável, busca, "somente sem atendimento", **CSV** com `;` e BOM para Excel).
@@ -219,7 +219,8 @@ Chromium (Playwright) com Leaflet/Chart.js locais e a malha real de PE (185 pol�
   3. **MUPS, Oficinas, SICON e Encontros** (roxo): subseções **Oficinas (n)** e **Encontros (n)**, com Data, Evento, Gerência.
   4. **Outras categorias** (cinza): só se existirem registros.
 - **Tabelas**: cabeçalho na cor da seção, texto branco em negrito; data em negrito; linhas pares (2ª, 4ª…) no tom claro da seção; borda `#d0d5dd`. A tabela de cada seção repete o cabeçalho se passar de uma página.
-- **Rodapé** (todas as páginas, à direita): `Barreiros · Apoios Técnicos 2026  |  Página N` (sem "de N", como no modelo).
+- **Rodapé** (todas as páginas, à direita): `Barreiros · Apoios Técnicos 2026  |  Gerado em 24/11/2026 às 16:07  |  Página N` (sem "de N", como no modelo).
+- **Data e hora de geração**: capturadas uma vez, no instante em que o usuário confirma o PDF, no fuso `America/Recife` (configurável em `formato.fusoHorario`), formato `dd/mm/aaaa às HH:mm`. Aparecem na **capa** (à direita, na linha do subtítulo) e no **rodapé** de todas as páginas; cada um pode ser desligado em `formato.geradoEmNaCapa` / `formato.geradoEmNoRodape` (`relatorio-config.js`). Também ficam gravadas no campo "Assunto" das propriedades do PDF.
 
 #### 5.6.4 Paleta do relatório (tema claro, diferente do painel escuro) **[Fato]**
 | Uso | Cor |

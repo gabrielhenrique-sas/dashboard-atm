@@ -370,10 +370,19 @@ button { cursor: pointer; }
 }
 .lg-note { margin-left: auto; }
 
-.mun-label span, .rd-label span { display: block; text-align: center; font-weight: 700; pointer-events: none; }
-.mun-label span { font-size: 10px; color: #0b1f44; text-shadow: -1px -1px 0 #fff, 1px -1px 0 #fff, -1px 1px 0 #fff, 1px 1px 0 #fff; }
-.mun-label.zero span { opacity: .6; }
-.hide-labels .mun-label span { display: none; }
+.rd-label span { display: block; text-align: center; font-weight: 700; pointer-events: none; }
+/* Números dos municípios: selo escuro com texto branco (legível sobre qualquer cor do mapa).
+   O tamanho vem da variável --lbl-fs, ajustada conforme o zoom (ver declutterLabels). */
+.mun-label { pointer-events: none; }
+.mun-label span {
+  position: absolute; left: 0; top: 0; transform: translate(-50%, -50%);
+  font-size: var(--lbl-fs, 12px); font-weight: 700; line-height: 1; letter-spacing: .01em;
+  color: #fff; background: rgba(6, 17, 31, .92); border: 1px solid rgba(255, 255, 255, .6);
+  border-radius: 5px; padding: 3px 5px; white-space: nowrap; font-variant-numeric: tabular-nums;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .45);
+}
+.mun-label.zero span { color: #a9b8d9; background: rgba(6, 17, 31, .75); border-color: rgba(255, 255, 255, .28); font-weight: 600; }
+.mun-label.lbl-hide { display: none; }
 .rd-label span {
   font-size: 15px; color: #fff; background: rgba(6,17,31,.9);
   border: 1px solid rgba(45,212,191,.6);
@@ -432,10 +441,7 @@ button { cursor: pointer; }
   position: relative;
 }
 .map-noronha .leaflet-container { background: #06111f; border-radius: 0; }
-.map-noronha .mun-label span {
-  font-size: 11px;
-  text-shadow: -1px -1px 0 #fff, 1px -1px 0 #fff, -1px 1px 0 #fff, 1px 1px 0 #fff;
-}
+.map-noronha .mun-label span { font-size: 12px; }
 
 /* ---------- Ranking ---------- */
 .rank-panel .panel-body { padding: .3rem 0 0; overflow: hidden; display: flex; flex-direction: column; }
@@ -781,4 +787,132 @@ details.diag td.num { text-align: right; color: var(--text); }
 @media (max-width: 720px) {
   .pdf-filtros > div { grid-template-columns: 1fr; gap: .15rem; }
   .pdf-filtros > div > span { font-size: .72rem; }
+}
+
+
+/* ---------- Tooltip estruturado do mapa ---------- */
+.tip-card { min-width: 210px; }
+.tip-title {
+  font-weight: 600; font-size: .88rem; color: #fff;
+  padding-bottom: .35rem; margin-bottom: .35rem;
+  border-bottom: 1px solid var(--line-soft);
+}
+.tip-rd { display: inline-flex; align-items: center; gap: .4rem; }
+.tip-rd i { width: 8px; height: 8px; border-radius: 50%; background: var(--rdc, var(--accent)); flex: none; }
+.tip-meta { display: flex; flex-direction: column; gap: .22rem; font-size: .75rem; }
+.tip-row { display: grid; grid-template-columns: 64px 1fr; gap: .4rem; align-items: baseline; }
+.tip-k { color: var(--muted); }
+.tip-v { color: var(--text); font-weight: 500; text-align: right; }
+.tip-total { margin-top: .25rem; padding-top: .25rem; border-top: 1px solid var(--line-soft); font-weight: 600; }
+.tip-total .tip-k, .tip-total .tip-v { color: var(--accent); font-weight: 600; }
+
+
+/* ---------- Ações na barra superior (botão Relatório + seletor de página) ---------- */
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  margin-left: auto;
+}
+.topbar-actions .nav {
+  margin-left: 0;
+}
+
+@media (max-width: 720px) {
+  .topbar-actions { gap: .4rem; }
+  .topbar-actions .btn { padding: .35rem .6rem; font-size: .75rem; white-space: nowrap; }
+}
+
+/* ---------- Seleção de seções no modal do Relatório Geral ---------- */
+.pdf-modal-card {
+  max-width: 680px;
+}
+.pdf-secoes-box {
+  margin-top: .85rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel-2);
+  padding: .75rem .85rem;
+}
+.pdf-secoes-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  margin-bottom: .55rem;
+  font-size: .78rem;
+  font-weight: 600;
+  color: var(--accent);
+  text-transform: uppercase;
+  letter-spacing: .04em;
+}
+.pdf-toggle-all {
+  background: transparent;
+  border: 0;
+  color: var(--muted);
+  font-size: .74rem;
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
+  text-decoration: underline;
+  padding: .15rem .3rem;
+}
+.pdf-toggle-all:hover {
+  color: var(--accent);
+}
+.pdf-secoes-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .45rem;
+}
+.pdf-sec-item {
+  display: flex;
+  align-items: flex-start;
+  gap: .55rem;
+  padding: .55rem .65rem;
+  border-radius: 8px;
+  border: 1px solid var(--line-soft);
+  background: var(--panel);
+  cursor: pointer;
+  transition: border-color .15s, background .15s;
+}
+.pdf-sec-item:first-child {
+  grid-column: span 2;
+}
+.pdf-sec-item:hover {
+  border-color: var(--accent-soft);
+}
+.pdf-sec-item.on {
+  border-color: var(--accent);
+  background: rgba(45, 212, 191, .1);
+}
+.pdf-sec-item input[type="checkbox"] {
+  margin-top: .2rem;
+  accent-color: var(--accent);
+  width: 15px;
+  height: 15px;
+  flex: none;
+  cursor: pointer;
+}
+.pdf-sec-txt {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.pdf-sec-txt b {
+  font-size: .82rem;
+  font-weight: 600;
+  color: var(--text);
+  line-height: 1.25;
+}
+.pdf-sec-txt small {
+  font-size: .71rem;
+  color: var(--muted);
+  margin-top: .15rem;
+  line-height: 1.3;
+}
+
+@media (max-width: 640px) {
+  .pdf-secoes-list { grid-template-columns: 1fr; }
+  .pdf-sec-item:first-child { grid-column: span 1; }
 }
