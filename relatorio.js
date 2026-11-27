@@ -1,7 +1,7 @@
 /* ==========================================================
    Relatório PDF · geração
    Réplica do modelo Word (A4 paisagem, Calibri/Carlito)
-   Uso municipal: await RP.gerarPDF({ municipio, registros, from, to, filtros, meta, hasOutros })
+   Uso municipal: await RP.gerarPDF({ municipio, registros, registrosHistorico, years, from, to, filtros, graficos, hasOutros })
    Uso geral:     await RP.gerarPDFGeral({ registros, registrosBase, municipiosEscopo, from, to, filtros, secoes, hasOutros })
    ========================================================== */
 (function () {
@@ -377,6 +377,328 @@
     return fim + tw(160);
   }
 
+  function drawGraficosMunicipio(pdf, opts, secNumBase) {
+    const graficos = Array.isArray(opts.graficos) ? opts.graficos : [];
+    if (!graficos.length) return;
+
+    const AT_REF = window.AT || {};
+    const fmt = AT_REF.fmt || (n => (Number(n) || 0).toLocaleString('pt-BR'));
+    const fmt1 = AT_REF.fmt1 || (n => (Number(n) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }));
+    const pct = AT_REF.pct || ((a, b) => (b ? (a / b) * 100 : 0));
+
+    const coresGraf = (R.geral && R.geral.coresGraficos) || {
+      fundoPapel: '#ffffff',
+      textoEscuro: '#1e293b',
+      valorNegrito: '#1b2a4a',
+      gradeSuave: 'rgba(27, 42, 74, 0.13)',
+      bordaFatia: '#ffffff',
+      series: ['#1b2a4a', '#0d9488', '#6f42c1', '#d6336c', '#d97706', '#1d4ed8', '#047857', '#475569'],
+      categorias: { individual: '#1f9d6b', roda: '#d6336c', evento: '#6f42c1', outros: '#475569' }
+    };
+
+    const GRAF_INFO = {
+      mensal: {
+        titulo: 'EVOLUÇÃO MENSAL NO PERÍODO',
+        subtitulo: 'Série histórica mensal empilhada por categoria de atendimento',
+        cor: '#0d9488',
+        corClara: '#e6f5f3'
+      },
+      modalidade: {
+        titulo: 'ATENDIMENTO POR MODALIDADE',
+        subtitulo: 'Proporção entre atendimentos presenciais no município, SEASS e remotos',
+        cor: '#1f9d6b',
+        corClara: '#e6f5ee'
+      },
+      tipo: {
+        titulo: 'ATENDIMENTO POR TIPO',
+        subtitulo: 'Classificação dos atendimentos quanto à abordagem técnica',
+        cor: '#6f42c1',
+        corClara: '#eee8fa'
+      },
+      gerencia: {
+        titulo: 'ATENDIMENTOS POR GERÊNCIA',
+        subtitulo: 'Distribuição dos apoios técnicos executados por área responsável',
+        cor: '#1b2a4a',
+        corClara: '#eef4ff'
+      },
+      devolutiva: {
+        titulo: 'SITUAÇÃO DE DEVOLUTIVA',
+        subtitulo: 'Proporção de registros conforme situação da devolutiva',
+        cor: '#d6336c',
+        corClara: '#fce8ef'
+      },
+      anos: {
+        titulo: 'HISTÓRICO POR ANO',
+        subtitulo: 'Evolução anual de apoios considerando toda a base (respeitando categorias e modalidades)',
+        cor: '#0d9488',
+        corClara: '#e6f5f3'
+      }
+    };
+
+    const m = R.layout.margem, C = R.cores;
+    const pageW = pdf.internal.pageSize.getWidth();
+    const pageH = pdf.internal.pageSize.getHeight();
+    const contentW = pageW - m.left - m.right;
+    const registros = opts.registros || [];
+    const filtros = opts.filtros || {};
+    const GR = (AT_REF.GRUPOS || []).concat(opts.hasOutros ? [AT_REF.OUTROS] : []);
+    let secNum = secNumBase;
+
+    for (const gId of graficos) {
+      const info = GRAF_INFO[gId];
+      if (!info) continue;
+
+      secNum++;
+      pdf.addPage();
+      let cy = drawBannerGeral(pdf, m.left, m.top, contentW, secNum, info);
+
+      if (gId === 'mensal') {
+        const months = AT_REF.monthsBetween ? AT_REF.monthsBetween(opts.from, opts.to) : [];
+        const groupsFilter = filtros.grupos || filtros.groups;
+        const lista = GR.filter(g => (!groupsFilter || groupsFilter[g.id]) && registros.some(r => r.grupo === g.id));
+
+        if (!months.length || !lista.length) {
+          setText(pdf, 'normal', 10.5, C.textoSecundario);
+          txt(pdf, 'Sem dados disponíveis para este gráfico no período selecionado.', m.left, cy + 6);
+          continue;
+        }
+
+        const idxMap = {};
+        months.forEach((mo, i) => { idxMap[mo] = i; });
+        const dados = {};
+        lista.forEach(g => { dados[g.id] = months.map(() => 0); });
+        registros.forEach(r => {
+          if (r.ym in idxMap && dados[r.grupo]) dados[r.grupo][idxMap[r.ym]]++;
+        });
+
+        setText(pdf, 'bold', 10.5, C.azulEscuro);
+        txt(pdf, `Total no período: ${fmt(registros.length)} atendimentos  |  Meses analisados: ${months.length}`, m.left, cy + 3.5);
+        cy += 8;
+
+        const chartH = pageH - cy - 22;
+        const img = renderChartImage(contentW, chartH, scale => ({
+          type: 'bar',
+          data: {
+            labels: months.map(AT_REF.ymLabel),
+            datasets: lista.map(g => ({
+              label: g.nome,
+              data: dados[g.id],
+              backgroundColor: coresGraf.categorias[g.id] || '#1b2a4a',
+              borderRadius: 2 * scale,
+              maxBarThickness: 36 * scale
+            }))
+          },
+          options: {
+            layout: { padding: { top: 22 * scale, left: 6 * scale, right: 6 * scale, bottom: 4 * scale } },
+            scales: {
+              x: {
+                stacked: true,
+                grid: { display: false },
+                ticks: {
+                  color: coresGraf.textoEscuro,
+                  font: { size: 11 * scale, weight: '600' },
+                  maxRotation: 0,
+                  autoSkip: true,
+                  maxTicksLimit: 18
+                }
+              },
+              y: {
+                stacked: true,
+                beginAtZero: true,
+                grid: { color: coresGraf.gradeSuave, lineWidth: 1 * scale },
+                ticks: { color: coresGraf.textoEscuro, font: { size: 11 * scale } }
+              }
+            },
+            plugins: {
+              legend: {
+                position: 'bottom',
+                labels: {
+                  color: coresGraf.textoEscuro,
+                  usePointStyle: true,
+                  boxWidth: 10 * scale,
+                  padding: 16 * scale,
+                  font: { size: 12 * scale, weight: '600' }
+                }
+              }
+            }
+          },
+          plugins: [pluginBarLabels(scale, coresGraf, { stacked: true })]
+        }));
+
+        pdf.addImage(img, 'PNG', m.left, cy, contentW, chartH);
+        continue;
+      }
+
+      if (gId === 'modalidade' || gId === 'tipo' || gId === 'devolutiva') {
+        const entries = AT_REF.countBy ? AT_REF.countBy(registros, gId) : [];
+        const total = entries.reduce((s, e) => s + e[1], 0);
+
+        if (!total) {
+          setText(pdf, 'normal', 10.5, C.textoSecundario);
+          txt(pdf, 'Sem dados disponíveis para este gráfico no período selecionado.', m.left, cy + 6);
+          continue;
+        }
+
+        let items = entries.slice();
+        if (items.length > 7) {
+          const rest = items.slice(6).reduce((s, e) => s + e[1], 0);
+          items = items.slice(0, 6).concat([['Outros', rest]]);
+        }
+        const cores = items.map((_, i) => coresGraf.series[i % coresGraf.series.length]);
+
+        setText(pdf, 'bold', 10.5, C.azulEscuro);
+        txt(pdf, `Total analisado: ${fmt(total)} registros`, m.left, cy + 3.5);
+        cy += 9;
+
+        const areaH = pageH - cy - 22;
+        const donutW = 132;
+        const img = renderChartImage(donutW, areaH, scale => ({
+          type: 'doughnut',
+          data: {
+            labels: items.map(e => e[0]),
+            datasets: [{
+              data: items.map(e => e[1]),
+              backgroundColor: cores,
+              borderColor: coresGraf.bordaFatia,
+              borderWidth: 2.5 * scale
+            }]
+          },
+          options: {
+            cutout: '62%',
+            layout: { padding: 10 * scale },
+            plugins: { legend: { display: false } }
+          },
+          plugins: [pluginDonutCenter(scale, coresGraf, total)]
+        }));
+
+        pdf.addImage(img, 'PNG', m.left, cy, donutW, areaH);
+
+        const legX = m.left + donutW + 10;
+        const legW = contentW - donutW - 10;
+        let ly = cy + 8;
+        items.forEach(([nome, qtd], idx) => {
+          const share = fmt1(pct(qtd, total)) + '%';
+          pdf.setFillColor.apply(pdf, hexToRgb(C.fundoCard));
+          pdf.setDrawColor.apply(pdf, hexToRgb(C.bordaTabela));
+          pdf.setLineWidth(0.25);
+          pdf.roundedRect(legX, ly, legW, 13, 2, 2, 'FD');
+
+          pdf.setFillColor.apply(pdf, hexToRgb(cores[idx]));
+          pdf.roundedRect(legX + 4, ly + 4, 5, 5, 1, 1, 'F');
+
+          setText(pdf, 'bold', 11, coresGraf.textoEscuro);
+          txt(pdf, String(nome), legX + 12, ly + 8.2);
+
+          setText(pdf, 'bold', 11, C.azulEscuro);
+          txt(pdf, `${fmt(qtd)}  (${share})`, legX + legW - 4, ly + 8.2, { align: 'right' });
+
+          ly += 15.5;
+        });
+        continue;
+      }
+
+      if (gId === 'gerencia') {
+        const entries = AT_REF.countBy ? AT_REF.countBy(registros, 'gerencia') : [];
+        const total = registros.length;
+
+        if (!entries.length) {
+          setText(pdf, 'normal', 10.5, C.textoSecundario);
+          txt(pdf, 'Sem dados disponíveis para este gráfico no período selecionado.', m.left, cy + 6);
+          continue;
+        }
+
+        setText(pdf, 'bold', 10.5, C.azulEscuro);
+        txt(pdf, `Total: ${fmt(total)} atendimentos  |  Gerências com registro: ${entries.length}`, m.left, cy + 3.5);
+        cy += 8;
+
+        const chartH = pageH - cy - 22;
+        const img = renderChartImage(contentW, chartH, scale => ({
+          type: 'bar',
+          data: {
+            labels: entries.map(e => e[0]),
+            datasets: [{
+              data: entries.map(e => e[1]),
+              backgroundColor: '#1b2a4a',
+              borderRadius: 3 * scale,
+              maxBarThickness: 48 * scale
+            }]
+          },
+          options: {
+            layout: { padding: { top: 24 * scale, left: 6 * scale, right: 6 * scale, bottom: 4 * scale } },
+            scales: {
+              y: {
+                beginAtZero: true,
+                grid: { color: coresGraf.gradeSuave, lineWidth: 1 * scale },
+                ticks: { color: coresGraf.textoEscuro, font: { size: 11 * scale } }
+              },
+              x: {
+                grid: { display: false },
+                ticks: { color: coresGraf.textoEscuro, font: { size: 11 * scale, weight: '600' }, autoSkip: false, maxRotation: 0 }
+              }
+            },
+            plugins: { legend: { display: false } }
+          },
+          plugins: [pluginBarLabels(scale, coresGraf, { total })]
+        }));
+
+        pdf.addImage(img, 'PNG', m.left, cy, contentW, chartH);
+        continue;
+      }
+
+      if (gId === 'anos') {
+        const hist = opts.registrosHistorico || registros;
+        const years = (opts.years && opts.years.length)
+          ? opts.years
+          : Array.from(new Set(hist.map(r => r.y).filter(Boolean))).sort((a, b) => a - b);
+
+        if (!years.length || !hist.length) {
+          setText(pdf, 'normal', 10.5, C.textoSecundario);
+          txt(pdf, 'Sem dados históricos disponíveis para este gráfico.', m.left, cy + 6);
+          continue;
+        }
+
+        const entries = years.map(y => [String(y), hist.filter(r => r.y === y).length]);
+        const total = hist.length;
+
+        setText(pdf, 'bold', 10.5, C.azulEscuro);
+        txt(pdf, `Total histórico: ${fmt(total)} atendimentos  |  Anos na base: ${years.join(', ')}`, m.left, cy + 3.5);
+        cy += 8;
+
+        const chartH = pageH - cy - 22;
+        const img = renderChartImage(contentW, chartH, scale => ({
+          type: 'bar',
+          data: {
+            labels: entries.map(e => e[0]),
+            datasets: [{
+              data: entries.map(e => e[1]),
+              backgroundColor: '#0d9488',
+              borderRadius: 3 * scale,
+              maxBarThickness: 54 * scale
+            }]
+          },
+          options: {
+            layout: { padding: { top: 24 * scale, left: 6 * scale, right: 6 * scale, bottom: 4 * scale } },
+            scales: {
+              y: {
+                beginAtZero: true,
+                grid: { color: coresGraf.gradeSuave, lineWidth: 1 * scale },
+                ticks: { color: coresGraf.textoEscuro, font: { size: 11 * scale } }
+              },
+              x: {
+                grid: { display: false },
+                ticks: { color: coresGraf.textoEscuro, font: { size: 12 * scale, weight: '600' }, autoSkip: false, maxRotation: 0 }
+              }
+            },
+            plugins: { legend: { display: false } }
+          },
+          plugins: [pluginBarLabels(scale, coresGraf, { total })]
+        }));
+
+        pdf.addImage(img, 'PNG', m.left, cy, contentW, chartH);
+      }
+    }
+  }
+
   async function gerarPDF(opts) {
     const { municipio, registros, from, to, filtros } = opts;
     const ano = anoLabel(from, to);
@@ -423,10 +745,14 @@
       y = drawSubsecao(pdf, { titulo: `${T.secao3.subTituloEncontros} (${ofEncontros.length})`, idx: 2, linhas: linhasDe(ofEncontros), y });
     }
 
+    let secNumBase = 3;
     if (outros.length > 0) {
+      secNumBase = 4;
       pdf.addPage();
       drawSecaoPadrao(pdf, { cfg: T.secao4, idx: 3, registros: outros });
     }
+
+    drawGraficosMunicipio(pdf, opts, secNumBase);
 
     const total = pdf.getNumberOfPages();
     for (let i = 1; i <= total; i++) {

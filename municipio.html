@@ -20,10 +20,13 @@
       <h1>Apoio Técnico · Pernambuco</h1>
       <p>Consulta por município</p>
     </div>
-    <nav class="nav" aria-label="Seções">
-      <a href="index.html" id="navHome">Painel geral</a>
-      <a href="municipio.html" aria-current="page">Município</a>
-    </nav>
+    <div class="topbar-actions">
+      <button class="btn primary" type="button" id="btnPdf" disabled title="Selecione um município para gerar o relatório">Gerar Relatório PDF</button>
+      <nav class="nav" aria-label="Seções">
+        <a href="index.html" id="navHome">Painel geral</a>
+        <a href="municipio.html" aria-current="page">Município</a>
+      </nav>
+    </div>
     <div class="topbar-right" id="statusHost"></div>
   </header>
 
@@ -83,11 +86,6 @@
             <h2 id="dNome"></h2>
             <div class="tags" id="dTags"></div>
           </div>
-          <div style="display:flex;gap:.5rem;flex-wrap:wrap">
-            <button class="btn primary" type="button" id="btnPdf">Gerar Relatório PDF</button>
-            <button class="btn" type="button" id="btnCsv">Baixar registros (CSV)</button>
-            <a class="btn" id="btnMapa" href="index.html">Ver no painel geral</a>
-          </div>
         </div>
 
         <section class="kpis" id="kpis" aria-label="Indicadores do município"></section>
@@ -102,6 +100,7 @@
           <div class="table-wrap"><table class="data" id="recTbl"></table></div>
           <div class="more-row hidden" id="recMore"><button class="btn" type="button" id="btnMore">Mostrar mais registros</button></div>
         </section>
+
         <section class="grid-12">
           <div class="panel span-8">
             <div class="panel-head"><h3>Evolução mensal no período</h3><span class="hint">por categoria</span></div>
@@ -145,16 +144,27 @@
 
   <div class="sidebar-overlay" id="sidebarOverlay" tabindex="-1" aria-hidden="true"></div>
 
-  <!-- Modal de confirmação do relatório PDF -->
-  <div class="modal-overlay" id="pdfOverlay" role="dialog" aria-modal="true" aria-labelledby="pdfTitulo">
-    <div class="modal-card">
-      <button class="modal-close" type="button" id="pdfClose" aria-label="Fechar">&times;</button>
-      <h2 id="pdfTitulo">Gerar Relatório PDF</h2>
-      <div class="sub" id="pdfSub">Confira os filtros que serão aplicados no relatório.</div>
-      <div id="pdfMini"></div>
-      <div class="modal-actions" id="pdfActions">
-        <button class="btn" type="button" id="pdfCancel">Cancelar</button>
-        <button class="btn primary" type="button" id="pdfConfirm">Confirmar e gerar</button>
+  <!-- Modal de preparação do relatório PDF -->
+  <div class="modal-overlay" id="pdfOverlay" role="dialog" aria-modal="true" aria-labelledby="pdfTitle">
+    <div class="modal-card pdf-modal-card">
+      <button class="modal-close" id="pdfClose" type="button" aria-label="Fechar">&times;</button>
+      <h2 id="pdfTitle">Gerar Relatório do Município em PDF</h2>
+      <p class="sub">Confira os filtros aplicados e escolha os gráficos opcionais para incluir no documento</p>
+
+      <div class="pdf-filtros" id="pdfResumo"></div>
+
+      <div class="pdf-secoes-box">
+        <div class="pdf-secoes-head">
+          <span>Seções e gráficos do relatório</span>
+          <button type="button" class="pdf-toggle-all" id="pdfToggleGraficos">Marcar todos os gráficos</button>
+        </div>
+        <div class="pdf-secoes-list" id="pdfSecoesList"></div>
+      </div>
+
+      <p id="pdfMsg" style="color:var(--muted);font-size:.82rem;margin-top:.75rem"></p>
+      <div class="modal-actions">
+        <button class="btn primary" type="button" id="pdfConfirmar">Confirmar e gerar</button>
+        <button class="btn" type="button" id="pdfCancelar">Cancelar</button>
       </div>
     </div>
   </div>
@@ -168,7 +178,7 @@
   <script src="relatorio.js"></script>
   <script>
   (async function () {
-    const { esc, fmt, fmt1, pct, norm, MUN, MUN_LIST, RD_COLORS, GRUPOS, OUTROS, GRUPO_BY_ID } = AT;
+    const { esc, fmt, fmt1, pct, norm, MUN, MUN_LIST, RD_COLORS, GRUPOS, OUTROS } = AT;
     const shortRD = rd => rd.replace(/^RD (\d+) - /, 'RD $1 · ');
 
     /* ---------- Sidebar (drawer mobile) ---------- */
@@ -192,7 +202,6 @@
 
     const { recs, meta } = await AT.boot();
     const ST = AT.createState(meta);
-    const GR = GRUPOS.concat(meta.hasOutros ? [OUTROS] : []);
     let current = AT.munKey(new URLSearchParams(location.search).get('m') || '');
     let sel = [], aggS = null, ranking = [];
     let recRows = [], recShown = 25;
@@ -204,6 +213,7 @@
     MODALIDADES.forEach(m => { ST.modalidades[m] = true; });
     ST.modalidade = ''; // o core não filtra por modalidade; fazemos manualmente
 
+    const btnPdfTop = document.getElementById('btnPdf');
     const qs = () => `from=${AT.ymdToIso(ST.from)}&to=${AT.ymdToIso(ST.to)}`;
     function syncUrl() {
       const u = new URL(location.href);
@@ -320,6 +330,9 @@
     function renderEmpty() {
       document.getElementById('emptyState').classList.remove('hidden');
       document.getElementById('detail').classList.add('hidden');
+      document.title = 'Município · Apoio Técnico';
+      btnPdfTop.disabled = true;
+      btnPdfTop.title = 'Selecione um município para gerar o relatório';
       const top = ranking.slice(0, 8).filter(r => r.v > 0);
       document.getElementById('quick').innerHTML = top.map(r => `<a href="#" data-k="${esc(r.m.key)}">${esc(r.m.nome)} <small style="color:var(--muted)">${fmt(r.v)}</small></a>`).join('');
     }
@@ -329,11 +342,12 @@
       const m = MUN[current];
       document.getElementById('emptyState').classList.add('hidden');
       document.getElementById('detail').classList.remove('hidden');
+      btnPdfTop.disabled = false;
+      btnPdfTop.title = '';
       input.value = m.nome;
       document.title = `${m.nome} · Apoio Técnico`;
       document.getElementById('dNome').textContent = m.nome;
       document.getElementById('dTags').innerHTML = `<span class="tag tag-rd" style="--rdc:${RD_COLORS[m.rd]}"><i></i>${esc(m.rd)}</span><span class="tag">${esc(m.porte)}</span>`;
-      document.getElementById('btnMapa').href = `index.html?${qs()}`;
 
       const mine = sel.filter(r => r.mun === current);
       const me = ranking.find(r => r.m.key === current);
@@ -379,7 +393,7 @@
 
       document.getElementById('rdTitle').textContent = `${shortRD(m.rd)} · ${rdMembers.length} municípios`;
       const rmax = Math.max(1, ...rdMembers.map(r => r.v));
-      document.getElementById('rdList').innerHTML = rdMembers.map((r, i) => {
+      document.getElementById('rdList').innerHTML = rdMembers.map(r => {
         const pos = r.v ? 1 + rdMembers.filter(x => x.v > r.v).length : '—';
         return `<li class="rank-item ${r.m.key === current ? 'cur' : ''}" data-k="${esc(r.m.key)}" tabindex="0"><span class="pos">${pos}</span><span><div class="nm">${esc(r.m.nome)}</div><div class="sub">${esc(r.m.porte)}</div></span><span class="val">${fmt(r.v)}</span><span class="rbar"><i style="width:${pct(r.v, rmax)}%;--rc:${RD_COLORS[m.rd]}"></i></span></li>`;
       }).join('');
@@ -392,7 +406,6 @@
 
     function filteredRecords() {
       const q = norm(document.getElementById('recSearch').value);
-      // "avaliacao" removida da busca
       return q ? recRows.filter(r => norm([r.evento, r.categoria, r.modalidade, r.tipo, r.gerencia, r.devolutiva].join(' ')).includes(q)) : recRows;
     }
     function renderRecords() {
@@ -401,7 +414,6 @@
       if (!rows.length) {
         t.innerHTML = '<tbody><tr><td class="wrap" style="padding:1.4rem;color:var(--muted)">Nenhum registro para este município no período e filtros selecionados.</td></tr></tbody>';
       } else {
-        // Coluna "Avaliação" removida
         t.innerHTML = '<thead><tr><th>Data</th><th>Categoria</th><th>Evento</th><th>Modalidade</th><th>Tipo</th><th>Gerência</th><th>Devolutiva</th></tr></thead><tbody>' +
           rows.slice(0, recShown).map(r => `<tr><td>${AT.fmtDate(r.ymd)}</td><td><span class="tag g-${r.grupo}">${esc(r.categoria)}</span></td><td class="wrap">${esc(r.evento || '—')}</td><td>${esc(r.modalidade)}</td><td>${esc(r.tipo)}</td><td>${esc(r.gerencia)}</td><td>${esc(r.devolutiva)}</td></tr>`).join('') + '</tbody>';
       }
@@ -410,13 +422,6 @@
     }
     document.getElementById('btnMore').addEventListener('click', () => { recShown += 50; renderRecords(); });
     document.getElementById('recSearch').addEventListener('input', () => { recShown = 25; renderRecords(); });
-    document.getElementById('btnCsv').addEventListener('click', () => {
-      const rows = filteredRecords();
-      // Coluna "Avaliação" removida do CSV
-      AT.csvDownload(`${current}_${AT.ymdToIso(ST.from)}_${AT.ymdToIso(ST.to)}.csv`,
-        [['Data', 'Município', 'Categoria', 'Evento', 'Modalidade', 'Tipo', 'Gerência', 'Devolutiva']]
-          .concat(rows.map(r => [AT.fmtDate(r.ymd), r.nome, r.categoria, r.evento, r.modalidade, r.tipo, r.gerencia, r.devolutiva])));
-    });
 
     function update() {
       compute(); syncUrl();
@@ -426,7 +431,21 @@
     if (!current) input.focus();
 
     /* ---------- Relatório PDF ---------- */
-    const pdfOverlay = document.getElementById('pdfOverlay');
+    const pdfOv = document.getElementById('pdfOverlay');
+    const pdfSecoesList = document.getElementById('pdfSecoesList');
+    const pdfToggleGraficos = document.getElementById('pdfToggleGraficos');
+    const pdfConfirmar = document.getElementById('pdfConfirmar');
+    const pdfMsg = document.getElementById('pdfMsg');
+
+    const PDF_SECOES_MUN = [
+      { id: 'tabelas', nome: 'Resumo e tabelas de atividades', desc: 'Capa, resumo por categoria e tabelas de registros (padrão)', obrigatoria: true, checked: true },
+      { id: 'mensal', nome: 'Evolução mensal no período', desc: 'Barras empilhadas por categoria mês a mês', checked: false },
+      { id: 'modalidade', nome: 'Modalidade', desc: 'Proporção presencial no município, SEASS e remoto', checked: false },
+      { id: 'tipo', nome: 'Tipo', desc: 'Classificação por abordagem técnica', checked: false },
+      { id: 'gerencia', nome: 'Gerência', desc: 'Volume de atendimentos por área responsável', checked: false },
+      { id: 'devolutiva', nome: 'Devolutiva', desc: 'Situação de retorno dos apoios realizados', checked: false },
+      { id: 'anos', nome: 'Histórico por ano', desc: 'Evolução anual considerando toda a base', checked: false }
+    ];
 
     function descreveFiltros() {
       const cats = [];
@@ -442,75 +461,127 @@
 
       const periodo = `${AT.fmtDate(ST.from)} a ${AT.fmtDate(ST.to)}`;
       const ger = ST.gerencia || 'Todas';
-      const total = sel.filter(r => r.mun === current).length;
+      const total = current ? sel.filter(r => r.mun === current).length : 0;
       return { periodo, catsTxt, modsTxt, ger, total };
     }
 
-    function abrirPdfModal() {
-      if (!current || !MUN[current]) return;
-      const f = descreveFiltros();
-      document.getElementById('pdfMini').innerHTML = `
-        <div class="pdf-filtros">
-          <div><span>Município</span><b>${esc(MUN[current].nome)}</b></div>
-          <div><span>Período</span><b>${f.periodo}</b></div>
-          <div><span>Categorias</span><b>${esc(f.catsTxt)}</b></div>
-          <div><span>Modalidades</span><b>${esc(f.modsTxt)}</b></div>
-          <div><span>Gerência</span><b>${esc(f.ger)}</b></div>
-          <div><span>Total de registros</span><b class="total">${fmt(f.total)}</b></div>
-        </div>
-        <p style="color:var(--muted);font-size:.82rem;margin-top:.4rem;text-align:center">
-          ${f.total === 0
-            ? 'Nenhum registro corresponde aos filtros atuais. Ajuste os filtros para gerar o relatório.'
-            : 'Confirma a geração do relatório em PDF com os dados acima?'}
-        </p>
-        <div id="pdfErr" style="display:none;color:var(--danger);font-size:.82rem;text-align:center;margin-top:.6rem"></div>
-      `;
-      const err = document.getElementById('pdfErr');
-      if (err) err.style.display = 'none';
-      const conf = document.getElementById('pdfConfirm');
-      conf.disabled = f.total === 0;
-      conf.textContent = 'Confirmar e gerar';
-      pdfOverlay.classList.add('open');
-      document.getElementById('pdfClose').focus();
+    function atualizarEstadoPdf() {
+      const graficos = PDF_SECOES_MUN.filter(s => !s.obrigatoria);
+      const todosMarcados = graficos.every(s => s.checked);
+      pdfToggleGraficos.textContent = todosMarcados ? 'Desmarcar todos os gráficos' : 'Marcar todos os gráficos';
+
+      const total = current ? sel.filter(r => r.mun === current).length : 0;
+      if (!current || !MUN[current]) {
+        pdfConfirmar.disabled = true;
+        pdfMsg.style.color = 'var(--danger)';
+        pdfMsg.textContent = 'Selecione um município antes de gerar o relatório.';
+      } else if (total === 0) {
+        pdfConfirmar.disabled = true;
+        pdfMsg.style.color = 'var(--danger)';
+        pdfMsg.textContent = 'Nenhum registro corresponde aos filtros atuais. Ajuste os filtros para gerar o relatório.';
+      } else {
+        pdfConfirmar.disabled = false;
+        pdfMsg.style.color = 'var(--muted)';
+        const qtdGraf = graficos.filter(s => s.checked).length;
+        pdfMsg.textContent = qtdGraf
+          ? `O PDF incluirá as tabelas de atividades + ${qtdGraf} ${qtdGraf === 1 ? 'gráfico selecionado' : 'gráficos selecionados'}.`
+          : 'O PDF incluirá o resumo e as tabelas de atividades do período.';
+      }
     }
 
-    document.getElementById('btnPdf').addEventListener('click', abrirPdfModal);
-    document.getElementById('pdfClose').addEventListener('click', () => pdfOverlay.classList.remove('open'));
-    document.getElementById('pdfCancel').addEventListener('click', () => pdfOverlay.classList.remove('open'));
-    pdfOverlay.addEventListener('click', e => { if (e.target === pdfOverlay) pdfOverlay.classList.remove('open'); });
+    function renderPdfSecoes() {
+      pdfSecoesList.innerHTML = PDF_SECOES_MUN.map((s, idx) => `
+        <label class="pdf-sec-item ${s.checked ? 'on' : ''}">
+          <input type="checkbox" data-idx="${idx}" ${s.checked ? 'checked' : ''} ${s.obrigatoria ? 'disabled' : ''}>
+          <span class="pdf-sec-txt">
+            <b>${esc(s.nome)}</b>
+            <small>${esc(s.desc)}</small>
+          </span>
+        </label>`).join('');
+    }
 
-    document.getElementById('pdfConfirm').addEventListener('click', async () => {
-      const btn = document.getElementById('pdfConfirm');
-      const err = document.getElementById('pdfErr');
-      err.style.display = 'none';
-      btn.disabled = true;
-      const original = btn.textContent;
-      btn.textContent = 'Gerando…';
+    pdfSecoesList.addEventListener('change', e => {
+      const cb = e.target.closest('input[type="checkbox"]');
+      if (!cb || cb.disabled) return;
+      const item = PDF_SECOES_MUN[+cb.dataset.idx];
+      if (!item) return;
+      item.checked = cb.checked;
+      cb.closest('.pdf-sec-item').classList.toggle('on', item.checked);
+      atualizarEstadoPdf();
+    });
 
+    pdfToggleGraficos.addEventListener('click', () => {
+      const graficos = PDF_SECOES_MUN.filter(s => !s.obrigatoria);
+      const marcar = !graficos.every(s => s.checked);
+      graficos.forEach(s => { s.checked = marcar; });
+      renderPdfSecoes();
+      atualizarEstadoPdf();
+    });
+
+    function abrirPdfModal() {
+      if (!current || !MUN[current]) return;
+      const m = MUN[current];
+      const f = descreveFiltros();
+
+      PDF_SECOES_MUN.forEach(s => { s.checked = !!s.obrigatoria; });
+
+      document.getElementById('pdfResumo').innerHTML = `
+        <div><span>Município</span><b>${esc(m.nome)}</b></div>
+        <div><span>Período</span><b>${f.periodo}</b></div>
+        <div><span>Categorias</span><b>${esc(f.catsTxt)}</b></div>
+        <div><span>Modalidades</span><b>${esc(f.modsTxt)}</b></div>
+        <div><span>Gerência</span><b>${esc(f.ger)}</b></div>
+        <div><span>Total de registros</span><b class="total">${fmt(f.total)}</b></div>`;
+
+      renderPdfSecoes();
+      atualizarEstadoPdf();
+      pdfConfirmar.textContent = 'Confirmar e gerar';
+      pdfOv.classList.add('open');
+      (pdfConfirmar.disabled ? document.getElementById('pdfClose') : pdfConfirmar).focus();
+    }
+
+    const fecharPdf = () => pdfOv.classList.remove('open');
+    btnPdfTop.addEventListener('click', abrirPdfModal);
+    document.getElementById('pdfClose').addEventListener('click', fecharPdf);
+    document.getElementById('pdfCancelar').addEventListener('click', fecharPdf);
+    pdfOv.addEventListener('click', e => { if (e.target === pdfOv) fecharPdf(); });
+
+    pdfConfirmar.addEventListener('click', async () => {
+      if (!current || !MUN[current]) return;
+      const registrosMun = sel.filter(r => r.mun === current);
+      if (!registrosMun.length) return;
+
+      const graficosEscolhidos = PDF_SECOES_MUN.filter(s => !s.obrigatoria && s.checked).map(s => s.id);
+      const registrosHistorico = recs.filter(r => r.mun === current && ST.groups[r.grupo] && ST.modalidades[r.modalidade] === true);
+
+      pdfConfirmar.disabled = true;
+      pdfConfirmar.textContent = 'Gerando PDF…';
       try {
-        const registrosMun = sel.filter(r => r.mun === current);
         await window.RP.gerarPDF({
           municipio: MUN[current],
           registros: registrosMun,
+          registrosHistorico,
+          years: meta.years,
           from: ST.from,
           to: ST.to,
           filtros: { grupos: ST.groups, modalidades: ST.modalidades, gerencia: ST.gerencia },
+          graficos: graficosEscolhidos,
           hasOutros: meta.hasOutros
         });
-        setTimeout(() => pdfOverlay.classList.remove('open'), 300);
+        fecharPdf();
       } catch (e) {
         console.error(e);
-        err.textContent = 'Erro ao gerar o PDF: ' + (e.message || e);
-        err.style.display = 'block';
+        pdfMsg.style.color = 'var(--danger)';
+        pdfMsg.textContent = 'Erro ao gerar o PDF: ' + (e && e.message ? e.message : e);
       } finally {
-        btn.disabled = false;
-        btn.textContent = original;
+        pdfConfirmar.textContent = 'Confirmar e gerar';
+        atualizarEstadoPdf();
       }
     });
 
     document.addEventListener('keydown', e => {
       if (e.key === 'Escape') {
-        if (pdfOverlay.classList.contains('open')) pdfOverlay.classList.remove('open');
+        if (pdfOv.classList.contains('open')) fecharPdf();
         else if (sidebarEl.classList.contains('open')) closeSidebar();
       }
     });
